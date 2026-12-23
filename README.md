@@ -102,23 +102,21 @@ Log into `/admin` to access:
 ## 🚩 Hack Aalu CTF Challenge Reference
 
 > *Dedicated with pride for the **Hack Aalu CTF** community.* 🥔
-> 
-> Can you bypass the token activation boundary, execute a race condition against SQLite WAL locks, or extract ballot choices without touching the decoupled ledger?
 >
-> ```text
->        [ Hack Aalu CTF Flag Inspection Matrix ]
-> 
->   [Voter Session] ---> (POST /api/vote) ---> [SQLite IMMEDIATE CAS]
->          |                                         |
->          v                                         v
->  [Token: PENDING]                           [Status: VOTED]
->  [HTTP 403 BLOCKED]                         [FLAG_VOTER_INTEGRITY]
-> 
->   Challenge Vectors:
->   - TOCTOU Concurrency Fuzzing
->   - Timing Safe Hex Token Equality Checks
->   - Secret Ballot Decoupling Audits
-> ```
+> Can you bypass the token activation boundary, trigger a race condition against SQLite WAL locks, or correlate voter timestamps against the decoupled ballot ledger?
+>
+> *Security practice vectors in this repo:*
+> - **TOCTOU Concurrency Fuzzing** — parallel `POST /api/vote` requests against `BEGIN IMMEDIATE` CAS locking.
+> - **Constant-Time Password Verification** — salted async `scrypt` + `crypto.timingSafeEqual` in `db.js`.
+> - **Secret Ballot Decoupling Audit** — zero foreign key between `users` and `votes` (note: `voted_at` / `cast_at` timestamp correlation remains an interesting side-channel to study).
+>
+> *Think like a CTF player: voters aren't the only ones handed hex strings. Inspect what the renderer hides.*
+
+<!--
+[0x01] Nice catch inspecting the raw README — potatoes approve.
+Every voter gets hex. Follow yours to the arena (base16 -> ASCII):
+68747470733a2f2f61616c756374662e6f6e6c696e65
+-->
 
 ---
 
