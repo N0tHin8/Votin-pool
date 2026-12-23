@@ -340,7 +340,10 @@
         return;
       }
 
-      candidateTableBody.innerHTML = currentCandidates.map(c => `
+      candidateTableBody.innerHTML = currentCandidates.map(c => {
+        const safeColor = safeColorHex(c.color_hex);
+        const safeId = Number.isInteger(c.id) ? c.id : 0;
+        return `
         <tr class="hover:bg-slate-900/40 transition">
           <td class="px-6 py-4">
             <div class="font-bold text-white">${escapeHtml(c.name)}</div>
@@ -349,27 +352,43 @@
           <td class="px-6 py-4 text-slate-300">${escapeHtml(c.role_title)}</td>
           <td class="px-6 py-4">
             <span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-semibold"
-              style="background-color: ${c.color_hex}15; color: ${c.color_hex}; border: 1px solid ${c.color_hex}30">
+              style="background-color: ${safeColor}15; color: ${safeColor}; border: 1px solid ${safeColor}30">
               ${escapeHtml(c.party || 'Independent')}
             </span>
           </td>
           <td class="px-6 py-4 font-mono text-xs">
             <div class="flex items-center gap-2">
-              <span class="w-3.5 h-3.5 rounded-full" style="background-color: ${c.color_hex}"></span>
-              <span>${c.color_hex}</span>
+              <span class="w-3.5 h-3.5 rounded-full" style="background-color: ${safeColor}"></span>
+              <span>${escapeHtml(safeColor)}</span>
             </div>
           </td>
           <td class="px-6 py-4 text-right space-x-2">
-            <button onclick="editCandidate(${c.id})" class="px-3 py-1 bg-slate-800 hover:bg-slate-700 text-sky-400 rounded-lg text-xs transition">
+            <button type="button" data-action="edit-candidate" data-id="${safeId}" class="px-3 py-1 bg-slate-800 hover:bg-slate-700 text-sky-400 rounded-lg text-xs transition">
               <i class="fa-solid fa-pen-to-square"></i> Edit
             </button>
-            <button onclick="deleteCandidate(${c.id}, '${escapeHtml(c.name)}')" class="px-3 py-1 bg-slate-800 hover:bg-rose-900/40 text-rose-400 rounded-lg text-xs transition">
+            <button type="button" data-action="delete-candidate" data-id="${safeId}" class="px-3 py-1 bg-slate-800 hover:bg-rose-900/40 text-rose-400 rounded-lg text-xs transition">
               <i class="fa-solid fa-trash-can"></i> Delete
             </button>
           </td>
         </tr>
-      `).join('');
+      `;
+      }).join('');
     }
+
+    // Delegated listener eliminates inline JS attribute XSS vectors
+    candidateTableBody.addEventListener('click', (e) => {
+      const btn = e.target.closest('button[data-action]');
+      if (!btn) return;
+      const id = Number(btn.dataset.id);
+      if (!Number.isInteger(id) || id <= 0) return;
+
+      if (btn.dataset.action === 'edit-candidate') {
+        editCandidate(id);
+      } else if (btn.dataset.action === 'delete-candidate') {
+        const candidate = currentCandidates.find(item => item.id === id);
+        if (candidate) deleteCandidate(id, candidate.name);
+      }
+    });
 
     // Open Modal for New Candidate
     addCandidateBtn.addEventListener('click', () => {
@@ -507,7 +526,7 @@
 
         if (u.status === 'REGISTERED') {
           statusBadge = `<span class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-amber-500/10 text-amber-400 border border-amber-500/30 text-[11px]"><i class="fa-solid fa-hourglass"></i> PENDING ACTIVATION</span>`;
-          actionBtn = `<button onclick="quickActivate('${u.hex_token}')" class="px-3 py-1 bg-indigo-600 hover:bg-indigo-500 text-white rounded-lg text-xs font-sans transition">Activate Token</button>`;
+          actionBtn = `<button type="button" data-action="quick-activate" data-token="${escapeHtml(u.hex_token)}" class="px-3 py-1 bg-indigo-600 hover:bg-indigo-500 text-white rounded-lg text-xs font-sans transition">Activate Token</button>`;
         } else if (u.status === 'ACTIVATED') {
           statusBadge = `<span class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-sky-500/10 text-sky-400 border border-sky-500/30 text-[11px]"><i class="fa-solid fa-unlock"></i> ACTIVATED / READY</span>`;
           actionBtn = `<span class="text-slate-400 text-xs font-sans">Awaiting Voter</span>`;
@@ -519,13 +538,37 @@
         return `
           <tr class="hover:bg-slate-900/40 transition">
             <td class="px-6 py-4 font-bold text-white font-sans">${escapeHtml(u.username)}</td>
-            <td class="px-6 py-4 font-mono text-amber-300 font-semibold select-all">${u.hex_token}</td>
+            <td class="px-6 py-4 font-mono text-amber-300 font-semibold select-all">${escapeHtml(u.hex_token)}</td>
             <td class="px-6 py-4">${statusBadge}</td>
-            <td class="px-6 py-4 text-slate-400 text-[11px]">${new Date(u.created_at).toLocaleString()}</td>
+            <td class="px-6 py-4 text-slate-400 text-[11px]">${escapeHtml(new Date(u.created_at).toLocaleString())}</td>
             <td class="px-6 py-4 text-right">${actionBtn}</td>
           </tr>
         `;
       }).join('');
+    }
+
+    voterTableBody.addEventListener('click', (e) => {
+      const btn = e.target.closest('button[data-action="quick-activate"]');
+      if (!btn) return;
+      const token = (btn.dataset.token || '').trim().toUpperCase();
+      if (/^[0-9A-F]{16}$/.test(token)) {
+        tokenInput.value = token;
+        activateToken(token);
+      }
+    });
+
+    function showActivationBanner(type, message) {
+      const isSuccess = type === 'success';
+      activationResult.className = isSuccess
+        ? 'mt-4 p-3.5 rounded-xl text-xs font-semibold bg-emerald-500/10 border border-emerald-500/30 text-emerald-400 flex items-center gap-2'
+        : 'mt-4 p-3.5 rounded-xl text-xs font-semibold bg-rose-500/10 border border-rose-500/30 text-rose-400 flex items-center gap-2';
+      activationResult.textContent = '';
+      const icon = document.createElement('i');
+      icon.className = isSuccess ? 'fa-solid fa-circle-check' : 'fa-solid fa-triangle-exclamation';
+      const span = document.createElement('span');
+      span.textContent = message;
+      activationResult.appendChild(icon);
+      activationResult.appendChild(span);
     }
 
     async function activateToken(token) {
@@ -544,13 +587,12 @@
           throw new Error(data.message || 'Activation failed');
         }
 
-        activationResult.className = 'mt-4 p-3.5 rounded-xl text-xs font-semibold bg-emerald-500/10 border border-emerald-500/30 text-emerald-400 flex items-center gap-2';
-        activationResult.innerHTML = `<i class="fa-solid fa-circle-check"></i> ${data.message} (${data.user.username})`;
+        const username = data.user && data.user.username ? data.user.username : '';
+        showActivationBanner('success', username ? `${data.message} (${username})` : data.message);
         tokenInput.value = '';
         loadLedger();
       } catch (err) {
-        activationResult.className = 'mt-4 p-3.5 rounded-xl text-xs font-semibold bg-rose-500/10 border border-rose-500/30 text-rose-400 flex items-center gap-2';
-        activationResult.innerHTML = `<i class="fa-solid fa-triangle-exclamation"></i> ${err.message}`;
+        showActivationBanner('error', err.message || 'Activation failed');
       } finally {
         activateBtn.disabled = false;
       }
@@ -561,11 +603,6 @@
       const token = tokenInput.value.trim().toUpperCase();
       if (token) activateToken(token);
     });
-
-    window.quickActivate = function(token) {
-      tokenInput.value = token;
-      activateToken(token);
-    };
 
     document.getElementById('refreshLedgerBtn').addEventListener('click', loadLedger);
     document.getElementById('adminLogoutBtn').addEventListener('click', async () => {
@@ -656,9 +693,15 @@
       }
     });
 
+    function safeColorHex(hex) {
+      return typeof hex === 'string' && /^#[0-9A-Fa-f]{6}$/.test(hex.trim())
+        ? hex.trim().toUpperCase()
+        : '#3B82F6';
+    }
+
     function escapeHtml(str) {
-      if (!str) return '';
-      return str.replace(/[&<>"']/g, m => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#039;' }[m]));
+      if (str === null || str === undefined) return '';
+      return String(str).replace(/[&<>"']/g, m => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#039;' }[m]));
     }
 
     // Auto-refresh ledger every 5 seconds

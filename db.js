@@ -48,17 +48,47 @@ db.exec(`
   );
 `);
 
-// Password hashing helper using standard scrypt
+// Password hashing helpers using standard scrypt (async to avoid event-loop blocking)
 function hashPassword(password, salt = crypto.randomBytes(16).toString('hex')) {
   const derivedKey = crypto.scryptSync(password, salt, 64);
   return { hash: derivedKey.toString('hex'), salt };
 }
 
+function hashPasswordAsync(password, salt = crypto.randomBytes(16).toString('hex')) {
+  return new Promise((resolve, reject) => {
+    crypto.scrypt(password, salt, 64, (err, derivedKey) => {
+      if (err) return reject(err);
+      resolve({ hash: derivedKey.toString('hex'), salt });
+    });
+  });
+}
+
 function verifyPassword(password, hash, salt) {
+  if (typeof password !== 'string' || typeof hash !== 'string' || typeof salt !== 'string') {
+    return false;
+  }
   const derivedKey = crypto.scryptSync(password, salt, 64);
-  const keyBuffer = Buffer.from(derivedKey.toString('hex'), 'hex');
   const hashBuffer = Buffer.from(hash, 'hex');
-  return crypto.timingSafeEqual(keyBuffer, hashBuffer);
+  if (derivedKey.length !== hashBuffer.length) {
+    return false;
+  }
+  return crypto.timingSafeEqual(derivedKey, hashBuffer);
+}
+
+function verifyPasswordAsync(password, hash, salt) {
+  return new Promise((resolve, reject) => {
+    if (typeof password !== 'string' || typeof hash !== 'string' || typeof salt !== 'string') {
+      return resolve(false);
+    }
+    crypto.scrypt(password, salt, 64, (err, derivedKey) => {
+      if (err) return reject(err);
+      const hashBuffer = Buffer.from(hash, 'hex');
+      if (derivedKey.length !== hashBuffer.length) {
+        return resolve(false);
+      }
+      resolve(crypto.timingSafeEqual(derivedKey, hashBuffer));
+    });
+  });
 }
 
 // Generate secure 16-character hex token (64-bit entropy)
@@ -80,16 +110,19 @@ if (candidateCount === 0) {
   insertCandidate.run('Devon Reed', 'Presidential Candidate', 'Public Horizon', 'Focused on healthcare modernization and regional transit.', '#F59E0B');
 }
 
-// Seed default admin (admin / admin123) if none exists
+// Seed default admin from ADMIN_PASSWORD env var (or initial README default) if none exists
 const adminCount = db.prepare('SELECT COUNT(*) AS count FROM admins').get().count;
 if (adminCount === 0) {
-  const { hash, salt } = hashPassword('admin123');
+  const initialAdminPassword = process.env.ADMIN_PASSWORD || 'admin123';
+  const { hash, salt } = hashPassword(initialAdminPassword);
   db.prepare('INSERT INTO admins (username, password_hash, salt) VALUES (?, ?, ?)').run('admin', hash, salt);
 }
 
 module.exports = {
   db,
   hashPassword,
+  hashPasswordAsync,
   verifyPassword,
+  verifyPasswordAsync,
   generateHexToken
 };

@@ -146,13 +146,16 @@
     }
 
     function renderCandidateCards() {
-      candidatesBoard.innerHTML = currentCandidates.map(c => `
-        <div id="card-${c.id}" class="glass rounded-3xl p-6 sm:p-8 border border-slate-800/80 shadow-2xl relative overflow-hidden flex flex-col justify-between">
+      candidatesBoard.innerHTML = currentCandidates.map(c => {
+        const safeColor = safeColorHex(c.color_hex);
+        const safeId = Number.isInteger(c.id) ? c.id : 0;
+        return `
+        <div id="card-${safeId}" class="glass rounded-3xl p-6 sm:p-8 border border-slate-800/80 shadow-2xl relative overflow-hidden flex flex-col justify-between">
           <div>
             <div class="flex items-start justify-between mb-4">
               <div>
                 <span class="text-xs font-semibold uppercase tracking-wider px-3 py-1 rounded-full font-mono"
-                  style="background-color: ${c.color_hex}15; color: ${c.color_hex}; border: 1px solid ${c.color_hex}30">
+                  style="background-color: ${safeColor}15; color: ${safeColor}; border: 1px solid ${safeColor}30">
                   ${escapeHtml(c.party || 'Independent')}
                 </span>
                 <h2 class="text-2xl sm:text-3xl font-black text-white mt-2 tracking-tight">${escapeHtml(c.name)}</h2>
@@ -160,7 +163,7 @@
               </div>
 
               <div class="text-right">
-                <div id="count-${c.id}" class="text-4xl sm:text-5xl font-mono font-black text-white leading-none">0</div>
+                <div id="count-${safeId}" class="text-4xl sm:text-5xl font-mono font-black text-white leading-none">0</div>
                 <div class="text-[11px] font-mono text-slate-400 mt-1 uppercase tracking-wider">Votes</div>
               </div>
             </div>
@@ -170,16 +173,17 @@
           <div class="mt-6 pt-4 border-t border-slate-800/60">
             <div class="flex items-center justify-between text-sm font-mono mb-2">
               <span class="text-xs text-slate-400">Share of Total</span>
-              <span id="percent-${c.id}" class="font-bold text-lg text-white">0.0%</span>
+              <span id="percent-${safeId}" class="font-bold text-lg text-white">0.0%</span>
             </div>
 
             <div class="w-full h-4 sm:h-5 bg-slate-900 rounded-full overflow-hidden p-0.5 border border-slate-800">
-              <div id="bar-${c.id}" class="tally-bar h-full rounded-full"
-                style="width: 0%; background: linear-gradient(90deg, ${c.color_hex}aa, ${c.color_hex});"></div>
+              <div id="bar-${safeId}" class="tally-bar h-full rounded-full"
+                style="width: 0%; background: linear-gradient(90deg, ${safeColor}aa, ${safeColor});"></div>
             </div>
           </div>
         </div>
-      `).join('');
+      `;
+      }).join('');
     }
 
     function updateVisuals() {
@@ -223,9 +227,15 @@
       }
     }
 
+    function safeColorHex(hex) {
+      return typeof hex === 'string' && /^#[0-9A-Fa-f]{6}$/.test(hex.trim())
+        ? hex.trim().toUpperCase()
+        : '#3B82F6';
+    }
+
     function escapeHtml(str) {
-      if (!str) return '';
-      return str.replace(/[&<>"']/g, m => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#039;' }[m]));
+      if (str === null || str === undefined) return '';
+      return String(str).replace(/[&<>"']/g, m => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#039;' }[m]));
     }
 
     initProjector();

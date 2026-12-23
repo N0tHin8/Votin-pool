@@ -130,7 +130,23 @@ Log into `/admin` to access:
 | **Ballot Privacy** | Anonymous ballot box: `votes` table contains zero `user_id` or `token` foreign keys. |
 | **Entropy** | Cryptographic 64-bit random tokens via `crypto.randomBytes(8).toString('hex')`. |
 | **Cache Bypassing** | `Cache-Control: no-store, no-cache, must-revalidate` + DOM `pageshow` history traversal invalidation. |
-| **Password Storage** | Salted `scrypt` key derivation with constant-time buffer comparison (`crypto.timingSafeEqual`). |
+| **Password Storage** | Salted async `scrypt` key derivation with length-checked constant-time comparison (`crypto.timingSafeEqual`). |
+| **Session Persistence & Secret** | SQLite-backed `express-session` store (replaces leaking `MemoryStore`), CSPRNG `SESSION_SECRET` via env var or boot-time generation, session regeneration on login/register/password change. |
+| **CSRF & CSWSH Protection** | Same-origin `Origin`/`Host` validation on state-changing `/api/*` requests and Socket.io `allowRequest` handshake (replaces wildcard CORS). |
+| **XSS & Input Hardening** | Delegated DOM listeners (no inline `onclick`/`onchange` handlers), strict `#RRGGBB` color validation, `textContent` status rendering, `inflate: false` body-parser guard, and per-IP rate limiting. |
+| **Supply-Chain Hygiene** | Transitive `overrides` in `package.json` (`body-parser`, `qs`, `engine.io`, `ws`), weekly Dependabot updates, and GitHub Actions `npm audit --audit-level=moderate` checks. |
+
+### Optional Environment Variables
+```bash
+# Recommended for persistent signed sessions across restarts:
+export SESSION_SECRET="$(node -e "console.log(require('node:crypto').randomBytes(32).toString('hex'))")"
+
+# Override initial seeded admin password on a brand-new database:
+export ADMIN_PASSWORD="your-strong-admin-password"
+
+# Enable only when terminating HTTPS in front of the server:
+export COOKIE_SECURE="true"
+```
 
 ---
 

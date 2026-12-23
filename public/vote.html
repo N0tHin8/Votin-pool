@@ -94,6 +94,7 @@
     });
 
     let selectedCandidateId = null;
+    let currentCandidates = [];
     const candidatesList = document.getElementById('candidatesList');
     const selectedLabel = document.getElementById('selectedLabel');
     const castVoteBtn = document.getElementById('castVoteBtn');
@@ -125,21 +126,24 @@
 
         // Fetch candidates
         const candRes = await fetch('/api/candidates');
-        const candidates = await candRes.json();
+        currentCandidates = await candRes.json();
 
-        renderCandidates(candidates);
+        renderCandidates(currentCandidates);
       } catch (err) {
         showError('Unable to connect to election server.');
       }
     }
 
     function renderCandidates(candidates) {
-      candidatesList.innerHTML = candidates.map(c => `
+      candidatesList.innerHTML = candidates.map(c => {
+        const safeColor = safeColorHex(c.color_hex);
+        const safeId = Number.isInteger(c.id) ? c.id : 0;
+        return `
         <label class="candidate-card relative glass p-5 rounded-2xl border-2 border-slate-800/80 hover:border-indigo-500/50 cursor-pointer transition-all flex flex-col justify-between group">
-          <input type="radio" name="candidate" value="${c.id}" class="sr-only" onchange="handleSelect(${c.id}, '${escapeHtml(c.name)}')">
+          <input type="radio" name="candidate" value="${safeId}" class="sr-only">
           <div>
             <div class="flex items-center justify-between mb-3">
-              <span class="text-xs font-semibold px-2.5 py-0.5 rounded-full" style="background-color: ${c.color_hex}20; color: ${c.color_hex}; border: 1px solid ${c.color_hex}40">
+              <span class="text-xs font-semibold px-2.5 py-0.5 rounded-full" style="background-color: ${safeColor}20; color: ${safeColor}; border: 1px solid ${safeColor}40">
                 ${escapeHtml(c.party || 'Independent')}
               </span>
               <div class="check-indicator w-6 h-6 rounded-full border-2 border-slate-700 flex items-center justify-center transition-colors">
@@ -151,8 +155,20 @@
             <p class="text-xs text-slate-400 line-clamp-2">${escapeHtml(c.bio || '')}</p>
           </div>
         </label>
-      `).join('');
+      `;
+      }).join('');
     }
+
+    // Delegated listener avoids inline JS attribute XSS vectors
+    candidatesList.addEventListener('change', (e) => {
+      const input = e.target;
+      if (!input || input.name !== 'candidate') return;
+      const id = Number(input.value);
+      const candidate = currentCandidates.find(c => c.id === id);
+      if (candidate) {
+        handleSelect(candidate.id, candidate.name);
+      }
+    });
 
     function handleSelect(id, name) {
       selectedCandidateId = id;
@@ -223,9 +239,15 @@
       errorBanner.classList.remove('hidden');
     }
 
+    function safeColorHex(hex) {
+      return typeof hex === 'string' && /^#[0-9A-Fa-f]{6}$/.test(hex.trim())
+        ? hex.trim().toUpperCase()
+        : '#3B82F6';
+    }
+
     function escapeHtml(str) {
-      if (!str) return '';
-      return str.replace(/[&<>"']/g, m => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#039;' }[m]));
+      if (str === null || str === undefined) return '';
+      return String(str).replace(/[&<>"']/g, m => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#039;' }[m]));
     }
 
     initBooth();
